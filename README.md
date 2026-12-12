@@ -6,7 +6,7 @@
 
 | 文件 | 任务名 | 版本 | 适配 |
 |---|---|---|---|
-| [fishing_xingzhu.py](fishing_xingzhu.py) | 自动钓鱼-星渚码头 | 1.8.0 | ok-nte v1.5.9(ok_script 3.x) |
+| [fishing_xingzhu.py](fishing_xingzhu.py) | 自动钓鱼-星渚码头 | 1.8.1 | ok-nte v1.5.x(ok_script 3.x) |
 
 > v1.8.0 起适配 v1.5.x 新 API(`task_icon()` / `open_f1_domain()`);更早的 ok-nte 版本请改用 v1.7.1 及以前的脚本。
 
