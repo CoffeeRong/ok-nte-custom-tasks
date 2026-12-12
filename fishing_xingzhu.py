@@ -292,6 +292,14 @@ class FishingXingzhuTask(FishingTask):
         finally:
             self._task_finished = True
 
+    def _run_fishing_flow(self):
+        # 冷启动停在登录界面/小月卡弹窗时, 原版 FishingTask 只按 ESC 不触发自动登录;
+        # 先走 ensure_main 自动点击登入并进入大世界(若已在钓鱼界面则跳过避免退钓)。
+        if not self.is_ready_to_cast():
+            self._set_stage("等待登录进入大世界")
+            self.ensure_main(check_exit=True)
+        return super()._run_fishing_flow()
+
     def _start_task_watchdog(self):
         """总超时看门狗: 到时请求停止轮次, 流程在下一个循环干净退出。"""
         try:
