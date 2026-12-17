@@ -24,6 +24,8 @@
 前提: 大地图缩放档位为 Mid(模板档位; 已确认重开游戏后自动回归 Mid)。
       若同一局游戏内手动改过缩放, 请调回 Mid 或重启游戏。
 """
+__version__ = "1.8.2"
+
 import base64
 import os
 import re
@@ -38,7 +40,10 @@ import numpy as np
 
 from ok import TaskDisabledException, WaitFailedException
 
-from src.tasks.FishingTask import FishingTask
+try:
+    from src.tasks.onetime.FishingTask import FishingTask
+except ModuleNotFoundError:
+    from src.tasks.FishingTask import FishingTask
 from src.ui.icons import task_icon
 
 # ===================== 标定区(换钓点/调参改这里) =====================
