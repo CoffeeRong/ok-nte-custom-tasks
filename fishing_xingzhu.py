@@ -14,6 +14,7 @@
   到胡迪尼的魔术舞台, 位于钓鱼点附近)
 → M 开大地图(确认打开, 最多按3次), 优先在地图右上区域找锚点(找不到回退全屏)
 → 点击锚点偏左下位置(实测可直接打开传送确认面板, 不触发多选项对话框), 确认面板点传送
+→ 中键回正镜头并核对左上角小地图视野扇形已朝正左(避免传送后卡顿吞中键, 最多重试6次)
 → 按录制路径盲走 → 点按A微调逼近交互点(按下立即松开, 最多10次, 每次核对提示文字
   含"钓鱼", 超限自动停止任务)
 → 进入原版钓鱼流程(抛竿/控条/补饵卖鱼/轮次零改动)。
@@ -24,7 +25,7 @@
 前提: 大地图缩放档位为 Mid(模板档位; 已确认重开游戏后自动回归 Mid)。
       若同一局游戏内手动改过缩放, 请调回 Mid 或重启游戏。
 """
-__version__ = "1.8.2"
+__version__ = "1.8.3"
 
 import base64
 import os
@@ -65,6 +66,18 @@ ANCHOR_CLICK_OFFSET = (0.25, 0.75)
 # 与 NTE 地图的关闭按钮不匹配, 故弃用
 MAP_OPEN_FEATURE = "nav_map_close_btn"
 MAP_OPEN_BOX = (0.90, 0.01, 1.00, 0.13)  # × 搜索区(归一化: 左, 上, 右, 下)
+
+# -- 镜头转正判据 --
+# 传送到码头锚点后, 左上角小地图上的黄色角色箭头本身即朝左, 只有半透明视野扇形随镜头旋转;
+# 若模板包含右侧黄色箭头, 镜头朝偏时 TM_CCOEFF_NORMED 仍高达 ~0.97 导致误判。
+# 因此从标注 正确视角(114,115,69×93) 裁剪出纯视野扇形左半区(118,120,30×80),
+# 并将搜索区右边界限定在箭头左侧(150/1920)避免滑移到箭头上误匹配。
+CAMERA_ALIGN_FEATURE = "nav_camera_aligned"
+CAMERA_ALIGN_BOX = (0.0583, 0.1056, 0.0781, 0.1907)  # 对应 1920x1080 下的 (112, 114, 150, 206)
+CAMERA_ALIGN_THRESHOLD = 0.78  # 实测: 转正≈1.00, 偏15°≈0.68, 未转正/无扇形≈0.40
+CAMERA_ALIGN_MAX_RETRY = 6     # 中键回正最大尝试次数
+CAMERA_ALIGN_WAIT = 2.0        # 每次中键后等待视野扇形转正的超时(秒)
+CAMERA_ALIGN_SETTLE = 0.6      # 识别转正后再等待镜头动画完全停稳并复核的秒数
 
 # -- 中转界域 --
 # 经 F1 界域页"经验及甲硬币"页签传送: 合订本/万花筒/硬笔记任一点"前往"都会
@@ -241,6 +254,30 @@ MAP_OPEN_TEMPLATE_B64 = (
     "SUVORK5CYII="
 )
 
+# 镜头转正(小地图视野扇形): camera_cone_1920x1080_118_120.png (30x80, 仅保留纯扇形不含箭头)
+CAMERA_ALIGN_TEMPLATE_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAB4AAABQCAIAAACBAFLpAAAFJklEQVRYw61ZiVbkOAy0HOegGxhg4LEH+/9ftjtveCwM20c6"
+    "l7WyncSJ487VGEiHkChySS6VDNzf3zM9APQB1I850AcyVpaVlJItH3zsjwCcQxiKIOBfZxrsGec8iqIgCL7INPZv4jyOIyGC"
+    "rwOk8yrCJIljAucLAbFDWU8WWJ8FSH0FgAK62VxFUfiFgNicEUJst5s51mcD0rlC8by52VJgL/Ua2gPaK6EQtzfXBD3ABVij"
+    "D3VChuI5bn1BhqiLiKz5ol+jOLz7dpskySUZgp73onI+iqOHhztKm6HvizNEG4aWz2hQPB+/3203G+ibX8E7YCbRNRPH8ffH"
+    "++ttz/pS06jx9kBGNPD09HBzvW2t8wU2e/F1oSX6vbpKnp8fKeWNdb4ABnsKPcvYRBVgs73684/nb7fXdL6G48eXFmXLy8vv"
+    "d3e3a0zrrPYwWDvI+l8vv631WsUSu/4i9iZwvd0uWY1LbgLewxpmowrDm8EghdaS6C4v8xjoFawGUpiNaIAB1ghT1CAenx7t"
+    "a6HVI60aYSIQu92uqErv5M7+Qg+KMHBpAuwHWQ9CQYKBVcNA4jhuwt4BDT9g/anlk8kEPIc1+rlAmz5bq2A0GcAyX/22AQUI"
+    "DkHXmRYUifIcPY1fbllRkDJyfYPhVE1aQZtjvbkheifIx9XHvEUDQ0/om89mU3AqzZgvenozxQJT6wjBLCj3xdArcO1DYtKw"
+    "RAzDMAgoKooYAhFIWVWyQp8HXdhnmJZVrMSGEtpcC7Msy9I07bMgc7lgbpUxqaHJBdWQEyHHQYbAHMqzk56wviL5dIZ06RAG"
+    "CaPTY3mVgbGyVms2uquqFpvG9un+i5rFWpd7rOTq2thKBHeh12qQIV+LB7oB7hQ1MC3nRbKjrUvoSHIqX8vbWByGEz2yRPI1"
+    "6glH8hU6r+PLzYIn0X1vmuIQSXWXCx5wQ06guUTNFSdjMd26ktHjMSXe4KD5idNqqBwHnUo5z2v9XJ5nRV5wbVsNNQc+EYX5"
+    "WJNY0t+IgE6NbhbOypZ0BjlCRzLgJW1SVzvZJd9pSyiMvX0laIrzSH9cE9FgLtBvo5gyXXW8sZoSxmbvZERvOaIH6666w6n6"
+    "MLr1oImX9DXwwbysWAXwQIPM4ezeTW39ESb/HdkHzaaf0u+F1PFoIXaVPBuIWcOv4vXnq2cL0Xzy+tQsFk8FHgXtTC+D80tY"
+    "KyXcEPAVahLmEC6uXDJjcGDTjvBZhD8EZHyxItsfjmJNvzl16/F4/PufV8HWjnN1jMj9x4/Xz//24mKfe+0e2f35+rbbHehc"
+    "zKYg5tNM9gLZStPT29vHbn8wtDjttZ8t0NXT6Sl7//cXRa+l22mv0enMhu9ClmX5+/uvgyqhuKQ2evcrwV7I8vzj45P6BEf7"
+    "rQhjj4ryLP/83B3Tk6dHX7hz0yF0RPKXkuF0Ovnb/yAIoL9fYckPLPN1i5uZFrHx4ZAWRUnNma91AEGNW1dztsfGqj3YUkei"
+    "SuIpzanDax8ftj0iP+WdPRxTIuqNFivFAOIk0ZNScJRlVRDG5HBRwvmwCFrvXSgad5lpFOs6ADyKYwN3WVWUwnRbWZb7/Z6f"
+    "504+M/FM8MguJUOeFzCDCkSySYANYVagqJqoK6epqhS3U5oVZel6JzghPlSBot0z72OiBGpRFFkqm7hJWnJDu/q/EiK5SijT"
+    "sM/kIs/zTt7Z5IsNuMz4KylsFL0xIS4lmbILXTKx3+3rlG3AMP+wi6O4tUu5EMYJjKk1ZVqZ4lbz/w9qxRpAnETUlgAAAABJ"
+    "RU5ErkJggg=="
+)
+
 TEMPLATE_BASE_WIDTH = 1920  # 模板截图分辨率宽, 用于跨分辨率缩放
 
 
@@ -254,6 +291,7 @@ def _decode_b64_png(data, what):
 
 ANCHOR_TEMPLATE = _decode_b64_png(ANCHOR_TEMPLATE_B64, "锚点模板")
 MAP_OPEN_TEMPLATE = _decode_b64_png(MAP_OPEN_TEMPLATE_B64, "地图关闭按钮模板")
+CAMERA_ALIGN_TEMPLATE = _decode_b64_png(CAMERA_ALIGN_TEMPLATE_B64, "镜头转正模板")
 
 
 class FishingXingzhuTask(FishingTask):
@@ -271,6 +309,7 @@ class FishingXingzhuTask(FishingTask):
         self._nav_attempts = 0
         self._anchor_tpl_cache = {}
         self._map_open_tpl_cache = {}
+        self._camera_align_tpl_cache = {}
         self._task_finished = True
         self.default_config.update(
             {
@@ -539,12 +578,51 @@ class FishingXingzhuTask(FishingTask):
     def _map_open_template(self):
         return self._scaled_template(MAP_OPEN_TEMPLATE, self._map_open_tpl_cache)
 
-    # ---- 行走段: 回正镜头 + 按录制路径盲走 ----
+    def _camera_align_template(self):
+        return self._scaled_template(CAMERA_ALIGN_TEMPLATE, self._camera_align_tpl_cache)
+
+    # ---- 行走段: 回正镜头(带朝向核对) + 按录制路径盲走 ----
+
+    def _camera_is_aligned(self):
+        """镜头转正判据: 左上角小地图视野扇形朝正左(内嵌纯扇形模板)。"""
+        box = self.box_of_screen(*CAMERA_ALIGN_BOX, name="nav_camera_align_box")
+        hit = self.find_one(
+            CAMERA_ALIGN_FEATURE,
+            template=self._camera_align_template(),
+            box=box,
+            threshold=CAMERA_ALIGN_THRESHOLD,
+        )
+        return bool(hit)
+
+    def _align_camera_until_ready(self, timer):
+        """按中键回正镜头并确认小地图视野扇形已转正(避免传送刚落地卡顿吞中键)。"""
+        for attempt in range(1, CAMERA_ALIGN_MAX_RETRY + 1):
+            self._check_nav_timer(timer)
+            self.log_info(f"中键回正镜头并检测朝向 (第 {attempt}/{CAMERA_ALIGN_MAX_RETRY} 次)")
+            self.middle_click(after_sleep=0.4)
+            if self.wait_until(
+                self._camera_is_aligned,
+                time_out=CAMERA_ALIGN_WAIT,
+                raise_if_not_found=False,
+            ):
+                self.sleep(CAMERA_ALIGN_SETTLE)  # 等镜头回正缓动动画完全停稳
+                if self._camera_is_aligned():
+                    self.log_info(f"镜头已转正(第 {attempt}/{CAMERA_ALIGN_MAX_RETRY} 次确认)")
+                    return
+                self.log_warning("镜头停稳复核未通过, 继续重试回正")
+            else:
+                self.log_warning(
+                    f"镜头未转正(第 {attempt}/{CAMERA_ALIGN_MAX_RETRY} 次中键可能被卡顿忽略)"
+                )
+        self.screenshot("nav_camera_not_aligned")
+        raise WaitFailedException(
+            f"传送后镜头未能转正(已尝试中键 {CAMERA_ALIGN_MAX_RETRY} 次)"
+        )
 
     def _walk_recorded_path(self, timer):
         self._set_stage("前往钓鱼交互点")
+        self._align_camera_until_ready(timer)
         self.log_info("播放传送后行走路径")
-        self.middle_click(after_sleep=1.9)
         total = len(WAYPOINTS)
         for i, wp in enumerate(WAYPOINTS, 1):
             self._check_nav_timer(timer)

@@ -6,9 +6,9 @@
 
 | 文件 | 任务名 | 版本 | 适配 |
 |---|---|---|---|
-| [fishing_xingzhu.py](fishing_xingzhu.py) | 自动钓鱼-星渚码头 | 1.8.2 | ok-nte v1.5.x(含 v1.5.22+, ok_script 3.x) |
+| [fishing_xingzhu.py](fishing_xingzhu.py) | 自动钓鱼-星渚码头 | 1.8.3 | ok-nte v1.5.x / v1.6.x(含 v1.5.22+, ok_script 3.x) |
 
-> v1.8.0 起适配 v1.5.x 新 API(`task_icon()` / `open_f1_domain()`);v1.8.2 起兼容 ok-nte v1.5.22+ `FishingTask` 模块路径变更(优先导入 `src.tasks.onetime.FishingTask`,失败回退 `src.tasks.FishingTask`)。更早的 ok-nte 版本请改用 v1.7.1 及以前的脚本。
+> v1.8.0 起适配 v1.5.x 新 API(`task_icon()` / `open_f1_domain()`);v1.8.2 起兼容 ok-nte v1.5.22+ `FishingTask` 模块路径变更(优先导入 `src.tasks.onetime.FishingTask`,失败回退 `src.tasks.FishingTask`);v1.8.3 起在传送落地后新增小地图视野扇形镜头转正识别与中键重试。更早的 ok-nte 版本请改用 v1.7.1 及以前的脚本。
 
 ## 安装(二选一)
 
@@ -25,6 +25,7 @@
 → F1 界域页「经验及甲硬币」页签点「前往」,传送至胡迪尼的魔术舞台
 → M 开大地图(首键可能被丢弃,最多按 3 次),右上区域优先搜索传送锚点(找不到回退全屏)
 → 点击锚点偏左下位置打开传送确认面板 → 确认传送
+→ 中键回正镜头并核对左上角小地图视野扇形已朝正左(避免传送卡顿吞中键,最多重试 6 次)
 → 按录制路径盲走 → 点按 A 微调逼近,核对 F 提示文字含「钓鱼」(最多 10 次,超限自动停止)
 → 进入原版钓鱼流程(抛竿 / 控条 / 补饵卖鱼 / 轮次逻辑零改动)。
 
