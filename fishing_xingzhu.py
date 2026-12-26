@@ -12,7 +12,7 @@
 → (开启"都市活力为0时跳过"时) M 开图读取右上角都市活力左侧计数, 为0则直接结束任务
 → F1 界域页"经验及甲硬币"页签, 点最上方的"前往"(合订本/万花筒/硬笔记任一都会传送
   到胡迪尼的魔术舞台, 位于钓鱼点附近)
-→ M 开大地图(确认打开, 最多按3次), 优先在地图右上区域找锚点(找不到回退全屏)
+→ M 开大地图(确认打开, 拉长按键时长并最多按6次, 第4次起先 ensure_main 恢复焦点), 优先在地图右上区域找锚点(找不到回退全屏)
 → 点击锚点偏左下位置(实测可直接打开传送确认面板, 不触发多选项对话框), 确认面板点传送
 → 中键回正镜头并核对左上角小地图视野扇形已朝正左(避免传送后卡顿吞中键, 最多重试6次)
 → 按录制路径盲走 → 点按A微调逼近交互点(按下立即松开, 最多10次, 每次核对提示文字
@@ -25,7 +25,7 @@
 前提: 大地图缩放档位为 Mid(模板档位; 已确认重开游戏后自动回归 Mid)。
       若同一局游戏内手动改过缩放, 请调回 Mid 或重启游戏。
 """
-__version__ = "1.8.3"
+__version__ = "1.8.4"
 
 import base64
 import os
@@ -45,6 +45,10 @@ try:
     from src.tasks.onetime.FishingTask import FishingTask
 except ModuleNotFoundError:
     from src.tasks.FishingTask import FishingTask
+try:
+    from src.Labels import Labels
+except Exception:
+    Labels = None
 from src.ui.icons import task_icon
 
 # ===================== 标定区(换钓点/调参改这里) =====================
@@ -63,9 +67,12 @@ ANCHOR_CLICK_OFFSET = (0.25, 0.75)
 
 # -- 地图打开判据 --
 # 大地图右上角的关闭按钮(×), 从运行截图实测裁剪; 框架内置 Labels.close_button
-# 与 NTE 地图的关闭按钮不匹配, 故弃用
+# 与 NTE 地图的关闭按钮不匹配, 故以本模板为主, 并以 Labels.map_city_tycoon_activities 作兜底
 MAP_OPEN_FEATURE = "nav_map_close_btn"
 MAP_OPEN_BOX = (0.90, 0.01, 1.00, 0.13)  # × 搜索区(归一化: 左, 上, 右, 下)
+MAP_OPEN_MAX_RETRY = 6                   # 按 M 打开大地图最大尝试次数(传送后前几次短键易被 UE4 丢弃)
+MAP_OPEN_KEY_DOWN = 0.12                 # 按 M 按住时长(秒), 避免默认短键在后台模式被帧间隔吞掉
+MAP_OPEN_WAIT = 2.0                      # 每次按 M 后等待地图出现的超时(秒)
 
 # -- 镜头转正判据 --
 # 传送到码头锚点后, 左上角小地图上的黄色角色箭头本身即朝左, 只有半透明视野扇形随镜头旋转;
@@ -307,6 +314,7 @@ class FishingXingzhuTask(FishingTask):
         self.group_name = "都市闲趣"
         self.group_icon = task_icon("city_fun")
         self._nav_attempts = 0
+        self._vitality_checked = False
         self._anchor_tpl_cache = {}
         self._map_open_tpl_cache = {}
         self._camera_align_tpl_cache = {}
@@ -329,6 +337,7 @@ class FishingXingzhuTask(FishingTask):
 
     def run(self):
         self._nav_attempts = 0
+        self._vitality_checked = False
         self._task_finished = False
         self._start_task_watchdog()
         try:
@@ -379,7 +388,7 @@ class FishingXingzhuTask(FishingTask):
     def _enter_fishing_from_interaction(self):
         if not self.has_remaining_rounds():
             return  # 已请求停止(超时/失败达限), 直接结束流程
-        if self.config.get(self.CONF_VITALITY_SKIP, True):
+        if self.config.get(self.CONF_VITALITY_SKIP, True) and not self._vitality_checked:
             self._check_vitality_and_maybe_skip()
             if not self.has_remaining_rounds():
                 return  # 都市活力已用完, 任务结束
@@ -407,6 +416,7 @@ class FishingXingzhuTask(FishingTask):
         if vital < 0:
             self.log_warning("未读取到都市活力计数, 继续任务流程", notify=True)
         else:
+            self._vitality_checked = True
             self.info_set("都市活力", str(vital))
             if vital == 0:
                 self.log_info("都市活力已用完(0), 按配置跳过任务", notify=True)
@@ -482,7 +492,7 @@ class FishingXingzhuTask(FishingTask):
             self.screenshot("nav_houdini_travel_missing")
             raise WaitFailedException("界域传送按钮未出现")
         self.wait_in_team(time_out=300, settle_time=0.25)
-        self.sleep(1)
+        self.sleep(2.0)  # 传送落地后稍等 UE4 解除输入锁定, 避免紧接着按 M 被吞
 
     # ---- 传送段: 开大地图 → 找锚点 → 偏左下点击 → 传送 → 等加载 ----
 
@@ -493,7 +503,7 @@ class FishingXingzhuTask(FishingTask):
 
         if not self._open_map_until_ready():
             self.screenshot("nav_map_not_open")
-            raise WaitFailedException("大地图未能打开(已按3次M)")
+            raise WaitFailedException(f"大地图未能打开(已按{MAP_OPEN_MAX_RETRY}次M)")
         self._check_nav_timer(timer)
 
         anchor = self.wait_until(
@@ -520,19 +530,24 @@ class FishingXingzhuTask(FishingTask):
         self.sleep(1)
 
     def _open_map_until_ready(self):
-        """按M打开大地图并确认已打开(首次按键可能被游戏丢弃, 最多按3次)。"""
+        """按M打开大地图并确认已打开(适当拉长按键时长并最多按 MAP_OPEN_MAX_RETRY 次)。"""
         if self._map_is_open():
             self.sleep(0.8)
             return True
-        for _ in range(3):
-            self.send_key("m")
-            if self.wait_until(self._map_is_open, time_out=2.5, raise_if_not_found=False):
+        for attempt in range(1, MAP_OPEN_MAX_RETRY + 1):
+            if attempt >= 4:
+                # 连续多次按 M 无响应时, 先走 ensure_main 清理可能遮挡或失焦状态再重试
+                self.ensure_main(time_out=10)
+                self.sleep(0.5)
+            self.send_key("m", down_time=MAP_OPEN_KEY_DOWN)
+            if self.wait_until(self._map_is_open, time_out=MAP_OPEN_WAIT, raise_if_not_found=False):
                 self.sleep(0.8)  # 等开图动画稳定后再搜索/点击
                 return True
+            self.log_warning(f"按 M 打开大地图未响应 (第 {attempt}/{MAP_OPEN_MAX_RETRY} 次)")
         return False
 
     def _map_is_open(self):
-        """地图打开判据: 右上角关闭按钮(内嵌模板)。"""
+        """地图打开判据: 优先右上角关闭按钮(内嵌模板), 回退检测框架大地图特征。"""
         box = self.box_of_screen(*MAP_OPEN_BOX, name="nav_map_close_btn")
         hit = self.find_one(
             MAP_OPEN_FEATURE,
@@ -540,7 +555,12 @@ class FishingXingzhuTask(FishingTask):
             box=box,
             threshold=0.7,
         )
-        return bool(hit)
+        if hit:
+            return True
+        map_label = getattr(Labels, "map_city_tycoon_activities", None) if Labels is not None else None
+        if map_label is not None and self.find_one(map_label):
+            return True
+        return False
 
     def _find_anchor_on_map(self):
         """三级搜索: 右上定向 → 全屏 → 全屏放宽阈值。"""
